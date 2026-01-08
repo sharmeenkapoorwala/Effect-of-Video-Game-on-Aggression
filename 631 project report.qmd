@@ -1,0 +1,653 @@
+---
+format:
+  pdf:
+    include-in-header: 
+      text: |
+        \usepackage{float}
+        \usepackage{caption}
+---
+
+```{=tex}
+\begin{titlepage}
+    \centering
+    \vspace*{6cm}
+    {\Huge \bfseries Effect of Video Game on Aggression \par}
+    \vskip 2cm
+    {\Large Huiting Wu \par}
+    {\Large Sharmeen Kapoorwala \par}
+    \vskip 2cm
+    {\large \today \par}
+    \vfill
+\end{titlepage}
+```
+\newpage
+
+```{r include=FALSE, message=FALSE, warning=FALSE}
+library(dplyr)
+library(stringr)
+library(car)
+library(phia)
+library(knitr)
+library(kableExtra)
+library(ggplot2)
+library(emmeans)
+library(patchwork)
+```
+
+```{r include=FALSE}
+game <- read.csv("Effects of Violent Video Games On Aggression CSV MSDOS.csv", stringsAsFactors = F)
+colSums(is.na(game)) #1 missing value
+colSums(game == "", na.rm = T)
+```
+
+```{r include=FALSE}
+fgame <- game |>
+  mutate(across(where(is.character), as.factor)) |>
+  rename(age = What.is.your.age.,
+         family_type = Type.of.Family,
+         fav_game = Name.the.video.game.you.usually.play,
+         violent_game_hr = How.much.time.do.you.play..violent..video.games.specifically.,
+         city = City..Residencial.status, 
+         game_type = What.type.of.video.games.do.you.typically.play.,
+         behavioral_chng = What.changes.on.behaviour.have.you.experienced.in.yourself.after.playing.violent.video.games., 
+         hot_head = Some.of.my.Friends.think.I.am.hothead,
+         hours_of_playing = How.many.hours.do.you.play.Video.Games.in..a.day.,
+         violence = If.I.have.to.resort.to.violence.to.protect.my.rights..I.will,
+         self_doubt = When.people.are.especially.nice.to.me..I.wonder.what.they.want,
+         conflict = I.tell.my.friends.openly.when.I.disagree.with.them,
+         mad = Once.I.became.so.mad..I.broke.things,
+         argue = When.people.disagree.with.me.I.get.into.arguments, 
+         abusive = When.I.argue.I.use.abusive.language,
+         hot_temper = I.am.a.hot.tempered.person,
+         suspicious = I.am.suspicious.of.strangers.who.are.too.friendly,
+         threaten = I.have.threatened.some.people.whom.I.know,
+         anger = I.can.get.angry.suddenly.but.get.over.it.quickly,
+         hit = If.I.am.provoked.enough..I.will.hit.another.person, 
+         no_fear = When.people.annoy.me..I.openly.tell.them.what.I.think.of.them,
+         hit_noreason = I.may.hit.a.person.for.no.good.reason,
+         unfair = Sometimes.I.feel.I.am.being.treated.unfairly,
+         control = I.have.trouble.controlling.my.temper,
+         irritate = When.frustrated..I.show.my.irritation,
+         laugh = Sometimes.I.feel.people.are.laughing.behind.my.back,
+         disagree= I.often.disagree.with.people,
+         hit_back = If.somebody.hits.me..I.hit.back,
+         explode = I.sometimes.feel.like.exploding.for.no.good.reason,
+         opportunity = I.feel.other.people.always.take.over.the.oppurtunity.and.I.miss.it,
+         fight= there.are.people.who.pushed.me.so.far.that.we.begin.fighting,
+         talk_back = I.know.that.some.so.called..friends..talk.about.me.behind.my.back,
+         argumentive = My.friends.say.that.I.am.a.bit.argumentative,
+         lose_temp = Sometimes.I.lose.temper.for.no.good.reason,
+         fighter = I.get.into.fights.a.little.more.than.a.normal.person,
+         urge_to_hit = sometimes.I.can.not.control.the.feeling.to.hit.another.person,
+         jealous = I.sometimes.get.too.much.jealous.from.people,
+         bitter = I.dont.know.why.sometimes.I.feel.bitter.about.things,
+         deli_behave = Have.you.ever.been.involved.in.delinquent.behaviour..like.stealing..breaking.things.of.others,
+         impact_of_play = Do.you.believe.that.playing.violent.video.games.can.lead.to.aggressive.behavior.in.real.life.
+)  
+# missing value
+colSums(is.na(fgame)) 
+# null values
+colSums(fgame == "", na.rm = T) 
+```
+
+```{r include=FALSE}
+likert_cols <- c("violence","self_doubt","conflict","mad","argue","abusive","hot_temper",
+                 "suspicious","threaten","anger","hit","no_fear","hit_noreason","unfair","control","irritate",
+                 "laugh","disagree","hit_back","explode","opportunity","fight","talk_back",
+                 "argumentive","lose_temp","fighter","urge_to_hit","jealous","bitter")
+
+likert_scale <- c("Strongly disagree" = 1,
+                  "Disagree" = 2,
+                  "Neither agree nor disagree" = 3,
+                  "Strongly agree" =  4,
+                  "Agree" = 5)
+
+fgame$hot_head <- likert_scale[fgame$hot_head]
+
+
+for (col in likert_cols){
+  if (col %in% names(fgame)) {
+    cleaned_values <- trimws(fgame[[col]])
+    converted <- likert_scale[cleaned_values]
+    if(length(converted) == nrow(fgame)) {
+      fgame[[col]] <- converted
+    }
+    else 
+      warning(paste("Conversion Failed: ", col))
+  }
+}
+
+likert_cols_null <- c("urge_to_hit","jealous","bitter")
+
+likert_scale_null <- c("Strongly disagree" = 1,
+                  "Disagree" = 2,
+                  "Neither agree nor disagree" = 3,
+                  "Strongly agree" =  4,
+                  "Agree" = 5)
+
+fgame$urge_to_hit <- likert_scale_null[fgame$urge_to_hit]
+fgame$jealous <- likert_scale_null[fgame$jealous]
+fgame$bitter <- likert_scale_null[fgame$bitter]
+
+# Due with the missing values
+
+fgame[likert_cols_null] <- lapply(fgame[likert_cols_null], function(x){
+                          x[is.na(x)] <- 0
+                          return(x)
+})
+
+
+likert_cols_hour <- c(fgame$hours_of_playing,fgame$violent_game_hr)
+likert_scale_hour <- c("less than 1 hour" = 1,
+                       "more than 1 hour" = 2,
+                       "more than 2 hour" = 3,
+                       "more than 3 hour" = 4,
+                       "more than 5 hour" = 5)
+
+fgame$hours_of_playing <- likert_scale_hour[fgame$hours_of_playing]
+fgame$violent_game_hr <- likert_scale_hour[fgame$violent_game_hr]
+
+levels(fgame$urge_to_hit)
+
+fgame$BPAQ_score <- rowSums(fgame[likert_cols], na.rm = T)
+
+# group the game type and age group
+fgame <- fgame %>% mutate(ftype = case_when(
+  game_type == "action" ~ "action",
+  game_type == "fighting" ~ "fighting",
+  TRUE ~ "others"
+)) %>% mutate(
+    age_chr = as.character(age),
+    age_numeric = str_extract_all(age_chr, "\\d+") %>%
+                  lapply(as.numeric) %>%
+                  sapply(function(x) max(x, na.rm = TRUE)),
+    age_group = case_when(
+      age_numeric < 18 ~ "younger than 18",
+      age_numeric %in% c(18, 19) ~ "18 and 19",
+      age_numeric > 19  ~ "older than 19")) %>% 
+  select(-age_numeric, -age_chr)
+fgame$fhrs_playing <- as.factor(fgame$hours_of_playing)
+levels(fgame$fhrs_playing)
+levels(fgame$age_group)
+```
+
+# Introduction
+
+Research question and hypothesis (0.5 page)
+
+Numerous studies have examined the connection between playing violent video games and acting aggressively, particularly in regard to young people's increased video game consumption. While some studies believe that playing violent video games might be a harmless way to relieve stress, others claim that it can actually increase violence. This dataset is collected in Pakistan to investigate this relationship by looking at the correlation between players' interaction with video games and how it effects their behavior in terms of aggression. The purpose of this analysis is to find trends or correlations that can provide insight into whether playing violent video games is a good indicator of violence. The research question for our analysis is that Do age groups and the amount of time spent playing video games affect how aggressive a player is? $H_0 :$ There is no mean difference in different age groups for BPAQ scores . $H_1:$ There is a significant difference in BPAQ score of players who play games for more time among different age groups than players who don't.
+
+
+$H_0 : \mu_1 = \mu_2 = \mu_3$  
+
+$H_1: \mu_i \neq \mu_j$                     $where i \neq j$
+
+ 
+$H_0 : \mu_1 = \mu_2 = \mu_3 = \mu_4 = \mu_5$  
+
+$H_1: \mu_i \neq \mu_j$                     $where i \neq j$
+ 
+ 
+$H_0 : \alpha\beta_{11} = \alpha\beta_{12} = \cdot \cdot \cdot = \alpha\beta_{35} = 0$ 
+
+$H_1 : \alpha \beta _ {ij} \neq 0$    where i= 1,2,3 and j=1,2,3,4,5
+
+
+# Methods
+
+Dataset description and analysis plan (0.5-1 page)
+
+This dataset includes a total of 147 observations and 43 variables out of which 1 variable is for timestamp, 5 questions are the background questions including name, age, gender, city, type of family (nuclear,joint), favorite type of game, favorite game, Hours spent on playing and 33 other behavioral questions.  The questions were answered in the format of likert scale ("Strongly disagree","Disagree","Neither agree nor disagree","Strongly agree","Agree") so they were converted into numeric value of ("1","2","3","4","5") and hours of playing were initially answered as ("less than 1 hour","more than 1 hour","more than 2 hour","more than 3 hour","more than 5 hour") and they were converted into numeric value of  ("1","2","3","4","5"). A new variable was added in dataset names as BPAQ Score. and it stores the total count of questions that were answered. The higher number shows the higher effect on behavior (aggression) after playing violent games.
+There were a total of 4 missing values so they were 
+
+```{r echo=FALSE, message=FALSE, warning=FALSE, fig.height=5, fig.width=11}
+hist_plot <- fgame %>% ggplot(aes(x = BPAQ_score, fill = age_group)) + 
+  geom_histogram() + 
+  scale_fill_manual(values=c("#999999", "#E69F00", "#56B4E9")) +
+  labs(x = "BPAQ Score",
+       y = "Frequency",
+       fill = "Age Group",
+       title = "Distribution of BPAQ Score Across Different Age Group")
+
+box_plot <- fgame %>% ggplot(aes(x = BPAQ_score, fill = age_group)) + 
+  geom_boxplot() + 
+  scale_fill_manual(values=c("#999999", "#E69F00", "#56B4E9")) +
+  labs(x = "BPAQ Score",
+       y = "Frequency",
+       fill = "Age Group",
+       title = "Distribution of BPAQ Score Across Different Age Group")
+
+
+
+(hist_plot | box_plot) + plot_layout(guides = "collect") & 
+  theme(legend.position = "bottom")
+
+
+fgame |> group_by(BPAQ_score, Gender) |> 
+  ggplot(aes(x = BPAQ_score, fill = Gender)) +
+  geom_bar(position = "dodge", col = "black") +
+  facet_wrap(~Gender)+
+  labs(title = "BPAQ score Distribution among male 
+       and female participants",
+       x = "BPAQ score",
+       y = "Frequency") + 
+  theme_classic()
+
+table(fgame$Gender)  
+  
+
+
+```
+
+```{r echo=FALSE, message=FALSE, warning=FALSE, fig.height=5, fig.width=11}
+hist_hours <- fgame %>% 
+  ggplot(aes(x = BPAQ_score, fill = fhrs_playing)) + 
+  geom_histogram() +
+  scale_fill_manual(values = c("#999999", "#E69F00", "#56B4E9", "#009E73", "#F0E442")) +
+  labs(
+    x = "BPAQ Score",
+    y = "Frequency",
+    fill = "Hours Of Playing",
+    title = "Distribution of BPAQ Score Across Different Hours of Playing"
+  )
+
+box_hours <- fgame %>% 
+  ggplot(aes(x = BPAQ_score, fill = fhrs_playing)) + 
+  geom_boxplot() +
+  scale_fill_manual(values = c("#999999", "#E69F00", "#56B4E9", "#009E73", "#F0E442")) +
+  labs(
+    x = "BPAQ Score",
+    y = "Frequency",
+    fill = "Hours Of Playing",
+    title = "Distribution of BPAQ Score Across Different Hours of Playing"
+  )
+
+(hist_hours | box_hours) + plot_layout(guides = "collect") & 
+  theme(legend.position = "bottom")
+```
+
+
+# Results
+
+Statistical findings and interpretation (1-2 pages)
+
+```{r echo = FALSE, fig.height=3, fig.width=6, warning=FALSE}
+ggplot(fgame, aes(x = age_group, y = BPAQ_score, 
+                  color= fhrs_playing, group = fhrs_playing)) +
+  stat_summary(fun = mean, geom = "line" , size = 1) +
+  stat_summary(fun = mean, geom = "point" , size = 3) +
+  labs (title = "Interaction Plot of BPAQ Score by Age group and Hours of Playing",
+        x =  "Age Group",
+        y = "Mean BPAQ Score",
+        color= "Hours of Playing in a day") +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    plot.title = element_text(size = 10),
+    axis.title = element_text(size = 8),
+    axis.text = element_text(size = 8),
+    legend.title = element_text(size = 10),
+    legend.text = element_text(size = 8)
+  )
+```
+
+```{r echo = FALSE}
+model <- lm(BPAQ_score ~ age_group*fhrs_playing, data = fgame)
+anova_output <- Anova(model)
+rownames(anova_output) <- c("Age Group", 
+                           "Hours of Playing", 
+                           "Interaction (Age × Hours)", 
+                           "Residuals")
+kable(anova_output, digits = 5, caption = "Type II ANOVA Table")
+```
+
+```{r echo = FALSE, fig.height=4, fig.width=8}
+par(mfrow = c(1,2))
+plot(model, 1:2)
+mtext("Assumptions Check (Interaction Effects Model)", 
+      outer = TRUE, cex = 1.2, line = -1.5)
+```
+
+```{r echo = FALSE, message=FALSE, warning=FALSE, results='asis'}
+# Levene's Test
+levene_result <- leveneTest(BPAQ_score ~ age_group * fhrs_playing, data = fgame)
+
+tab1 <- as.data.frame(levene_result)
+
+# Shapiro-Wilk test
+shapiro_result <- shapiro.test(resid(model))
+
+tab2 <- data.frame(
+  Statistic = shapiro_result$statistic,
+  p_value = shapiro_result$p.value
+)
+
+# Levene's Test Table
+cat("\\begin{minipage}{0.48\\linewidth}\n")
+kable(tab1, caption = "Levene's Test", booktabs = TRUE) %>%
+  kable_styling(latex_options = "hold_position") %>%
+  print()
+cat("\\end{minipage}\n")
+
+cat("\\hfill\n")
+
+# Shapiro-Wilk test Table
+cat("\\begin{minipage}{0.48\\linewidth}\n")
+kable(tab2, caption = "Shapiro-Wilk test", booktabs = TRUE) %>%
+  kable_styling(latex_options = "hold_position") %>%
+  print()
+cat("\\end{minipage}\n")
+```
+
+```{r fig.height=7, echo = FALSE, message=FALSE, warning=FALSE}
+plot(emmeans(model, 
+             pairwise ~ age_group | fhrs_playing)$contrasts)
+```
+
+# Discussion
+
+Implications and limitations (1-1.5 pages)
+
+# References
+
+Muhammad Shamoeel Ul Naeem, Atiq Ur Rehman, Zuhair Khan Barozai, and Zeshan Nazir. (2024). Effects of Video Games on Aggression [Data set]. Kaggle. https://doi.org/10.34740/KAGGLE/DSV/10201632
+
+Buss, A. H., & Perry, M. (1992). The Aggression Questionnaire. Journal of Personality and Social Psychology, 63(3), 452–459. https:// doi.org/10.1037/0022-3514.63.3.452 
+
+Wikipedia contributors. (2024, November 6). Buss–Perry aggression questionnaire. Wikipedia. https://en.wikipedia.org/wiki/Buss%E2%80%93Perry_Aggression_Questionnaire
+
+Gamma. (n.d.). Gamma – Create beautiful presentations in minutes. Retrieved May 4, 2025, from https://gamma.app/
+
+Pedersen T (2025). patchwork: The Composer of Plots. R package version 1.3.0.9000, https://github.com/thomasp85/patchwork, https://patchwork.data-imaginist.com.
+
+Allaire, JJ, Yihui Xie, Christophe Dervieux, Jonathan McPherson, Javier Luraschi, Kevin Ushey, Aron Atkins, et al. 2024. Rmarkdown: Dynamic Documents for r. https://github.com/rstudio/rmarkdown.
+
+Xie, Yihui, J. J. Allaire, and Garrett Grolemund. 2018. R Markdown: The Definitive Guide. Boca Raton, Florida: Chapman; Hall/CRC. https://bookdown.org/yihui/rmarkdown.
+
+\newpage
+
+# Appendix
+
+Complete R code with comments Additional plots and diagnostic tests Raw data summary statistics
+
+```{r}
+library(dplyr)
+library(stringr)
+library(car)
+library(phia)
+library(knitr)
+```
+
+### Import Data
+
+```{r}
+game <- read.csv("Effects of Violent Video Games On Aggression CSV MSDOS.csv", stringsAsFactors = F)
+```
+
+### Data cleaning
+
+-   Rename the variable names
+
+```{r}
+fgame <- game |>
+  mutate(across(where(is.character), as.factor)) |>
+  rename(age = What.is.your.age.,
+         family_type = Type.of.Family,
+         fav_game = Name.the.video.game.you.usually.play,
+         violent_game_hr = How.much.time.do.you.play..violent..video.games.specifically.,
+         city = City..Residencial.status, 
+         game_type = What.type.of.video.games.do.you.typically.play.,
+         behavioral_chng = What.changes.on.behaviour.have.you.experienced.in.yourself.after.playing.violent.video.games., 
+         hot_head = Some.of.my.Friends.think.I.am.hothead,
+         hours_of_playing = How.many.hours.do.you.play.Video.Games.in..a.day.,
+         violence = If.I.have.to.resort.to.violence.to.protect.my.rights..I.will,
+         self_doubt = When.people.are.especially.nice.to.me..I.wonder.what.they.want,
+         conflict = I.tell.my.friends.openly.when.I.disagree.with.them,
+         mad = Once.I.became.so.mad..I.broke.things,
+         argue = When.people.disagree.with.me.I.get.into.arguments, 
+         abusive = When.I.argue.I.use.abusive.language,
+         hot_temper = I.am.a.hot.tempered.person,
+         suspicious = I.am.suspicious.of.strangers.who.are.too.friendly,
+         threaten = I.have.threatened.some.people.whom.I.know,
+         anger = I.can.get.angry.suddenly.but.get.over.it.quickly,
+         hit = If.I.am.provoked.enough..I.will.hit.another.person, 
+         no_fear = When.people.annoy.me..I.openly.tell.them.what.I.think.of.them,
+         hit_noreason = I.may.hit.a.person.for.no.good.reason,
+         unfair = Sometimes.I.feel.I.am.being.treated.unfairly,
+         control = I.have.trouble.controlling.my.temper,
+         irritate = When.frustrated..I.show.my.irritation,
+         laugh = Sometimes.I.feel.people.are.laughing.behind.my.back,
+         disagree= I.often.disagree.with.people,
+         hit_back = If.somebody.hits.me..I.hit.back,
+         explode = I.sometimes.feel.like.exploding.for.no.good.reason,
+         opportunity = I.feel.other.people.always.take.over.the.oppurtunity.and.I.miss.it,
+         fight= there.are.people.who.pushed.me.so.far.that.we.begin.fighting,
+         talk_back = I.know.that.some.so.called..friends..talk.about.me.behind.my.back,
+         argumentive = My.friends.say.that.I.am.a.bit.argumentative,
+         lose_temp = Sometimes.I.lose.temper.for.no.good.reason,
+         fighter = I.get.into.fights.a.little.more.than.a.normal.person,
+         urge_to_hit = sometimes.I.can.not.control.the.feeling.to.hit.another.person,
+         jealous = I.sometimes.get.too.much.jealous.from.people,
+         bitter = I.dont.know.why.sometimes.I.feel.bitter.about.things,
+         deli_behave = Have.you.ever.been.involved.in.delinquent.behaviour..like.stealing..breaking.things.of.others,
+         impact_of_play = Do.you.believe.that.playing.violent.video.games.can.lead.to.aggressive.behavior.in.real.life.
+)  
+```
+
+-   Convert the answers into likert scores
+
+```{r}
+likert_cols <- c("violence","self_doubt","conflict","mad","argue","abusive","hot_temper",
+                 "suspicious","threaten","anger","hit","no_fear","hit_noreason","unfair","control","irritate",
+                 "laugh","disagree","hit_back","explode","opportunity","fight","talk_back",
+                 "argumentive","lose_temp","fighter","urge_to_hit","jealous","bitter")
+
+likert_scale <- c("Strongly disagree" = 1,
+                  "Disagree" = 2,
+                  "Neither agree nor disagree" = 3,
+                  "Strongly agree" =  4,
+                  "Agree" = 5)
+
+fgame$hot_head <- likert_scale[fgame$hot_head]
+
+
+for (col in likert_cols){
+  if (col %in% names(fgame)) {
+    cleaned_values <- trimws(fgame[[col]])
+    converted <- likert_scale[cleaned_values]
+    if(length(converted) == nrow(fgame)) {
+      fgame[[col]] <- converted
+    }
+    else 
+      warning(paste("Conversion Failed: ", col))
+  }
+}
+
+likert_cols_null <- c("urge_to_hit","jealous","bitter")
+
+likert_scale_null <- c("Strongly disagree" = 1,
+                  "Disagree" = 2,
+                  "Neither agree nor disagree" = 3,
+                  "Strongly agree" =  4,
+                  "Agree" = 5)
+
+fgame$urge_to_hit <- likert_scale_null[fgame$urge_to_hit]
+fgame$jealous <- likert_scale_null[fgame$jealous]
+fgame$bitter <- likert_scale_null[fgame$bitter]
+
+# Due with the missing values
+
+fgame[likert_cols_null] <- lapply(fgame[likert_cols_null], function(x){
+                          x[is.na(x)] <- 0
+                          return(x)
+})
+
+likert_cols_hour <- c(fgame$hours_of_playing,fgame$violent_game_hr)
+likert_scale_hour <- c("less than 1 hour" = 1,
+                       "more than 1 hour" = 2,
+                       "more than 2 hour" = 3,
+                       "more than 3 hour" = 4,
+                       "more than 5 hour" = 5)
+
+fgame$hours_of_playing <- likert_scale_hour[fgame$hours_of_playing]
+fgame$violent_game_hr <- likert_scale_hour[fgame$violent_game_hr]
+
+fgame$BPAQ_score <- rowSums(fgame[likert_cols], na.rm = T)
+
+# group the game type and age group
+fgame <- fgame %>% mutate(ftype = case_when(
+  game_type == "action" ~ "action",
+  game_type == "fighting" ~ "fighting",
+  TRUE ~ "others"
+)) %>% mutate(
+    age_chr = as.character(age),
+    age_numeric = str_extract_all(age_chr, "\\d+") %>%
+                  lapply(as.numeric) %>%
+                  sapply(function(x) max(x, na.rm = TRUE)),
+    age_group = case_when(
+      age_numeric < 18 ~ "younger than 18",
+      age_numeric %in% c(18, 19) ~ "18 and 19",
+      age_numeric > 19  ~ "older than 19")) %>% 
+  select(-age_numeric, -age_chr)
+
+fgame$fhrs_playing <- as.factor(fgame$hours_of_playing)
+levels(fgame$fhrs_playing)
+levels(fgame$age_group)
+```
+
+### Visualization
+
+```{r}
+fgame %>% ggplot(aes(x = BPAQ_score, fill = age_group)) + 
+  geom_histogram() + 
+  scale_fill_manual(values=c("#999999", "#E69F00", "#56B4E9")) +
+  labs(x = "BPAQ Score",
+       y = "Frequency",
+       fill = "Age Group",
+       title = "Distribution of BPAQ Score Across Different Age Group")
+
+fgame %>% ggplot(aes(x = BPAQ_score, fill = age_group)) + 
+  geom_boxplot() + 
+  scale_fill_manual(values=c("#999999", "#E69F00", "#56B4E9")) +
+  labs(x = "BPAQ Score",
+       y = "Frequency",
+       fill = "Age Group",
+       title = "Distribution of BPAQ Score Across Different Age Group")
+```
+
+```{r}
+fgame %>% 
+  ggplot(aes(x = BPAQ_score, fill = fhrs_playing)) + 
+  geom_histogram() +
+  scale_fill_manual(values = c("#999999", "#E69F00", "#56B4E9", "#009E73", "#F0E442")) +
+  labs(
+    x = "BPAQ Score",
+    y = "Frequency",
+    fill = "Hours Of Playing",
+    title = "Distribution of BPAQ Score Across Different Hours of Playing"
+  )
+
+fgame %>% 
+  ggplot(aes(x = BPAQ_score, fill = fhrs_playing)) + 
+  geom_boxplot() +
+  scale_fill_manual(values = c("#999999", "#E69F00", "#56B4E9", "#009E73", "#F0E442")) +
+  labs(
+    x = "BPAQ Score",
+    y = "Frequency",
+    fill = "Hours Of Playing",
+    title = "Distribution of BPAQ Score Across Different Hours of Playing"
+  )
+```
+
+
+### Check Balance
+
+```{r}
+fgame %>% group_by(age_group, hours_of_playing) %>% count()
+```
+
+### Interaction Plot
+
+```{r}
+with(fgame, interaction.plot(trace.factor = age_group, 
+                             x.factor = hours_of_playing, 
+                             response = BPAQ_score, type = "b",
+                             xlab = "Hours Of Playing",
+                             ylab = "Mean BPAQ Score",
+                             trace.label = "Age Group" ))
+
+fit1 <- aov(BPAQ_score ~ as.factor(age_group)*fhrs_playing, data = fgame)
+summary(fit1) 
+plot(interactionMeans(fit1))
+
+
+ggplot(fgame, aes(x=age_group, y = BPAQ_score, color= fhrs_playing, group = fhrs_playing)) +
+  stat_summary(fun = mean, geom = "line" , size = 1.2) +
+  stat_summary(fun = mean, geom = "point" , size = 3) +
+  labs (title = "Interaction Plot of BPAQ Score by Age group 
+        and Hours of Playing",
+        x =  "Age Group",
+        y = "BPAQ Score",
+        color= "Hours of Playing in a day") +
+  theme_minimal()
+```
+
+### ANOVA Table
+
+```{r}
+# test for main effects
+main <- lm(BPAQ_score ~ age_group + fhrs_playing, data = fgame)
+main_table <- Anova(main)
+rownames(main_table) <- c("Age Group", 
+                    "Hours of Playing", 
+                    "Residuals")
+kable(main_table, digits = 5, caption = "Type II ANOVA Table")
+
+# test for interaction effect
+model <- lm(BPAQ_score ~ age_group*fhrs_playing, data = fgame)
+Anova(model)
+```
+
+### Check Assumptions
+
+```{r}
+# interaction effect models
+par(mfrow = c(1,2))
+plot(model, 1:2)
+```
+
+```{r}
+leveneTest(BPAQ_score~ age_group* fhrs_playing, data = fgame)
+shapiro.test(resid(model))
+```
+
+```{r}
+# main effects model
+par(mfrow = c(1,2))
+plot(main, 1:2)
+```
+
+```{r}
+# Test for age_group
+leveneTest(BPAQ_score ~ age_group, data = fgame)
+
+# Test for fhrs_playing
+leveneTest(BPAQ_score ~ fhrs_playing, data = fgame)
+
+# normality
+shapiro.test(resid(main))
+```
+
+
+### Pairwise Post-hoc Tests
+
+```{r}
+emmeans(model, pairwise ~ age_group | fhrs_playing)$contrasts
+```
+
+### Visualization of results
+
+```{r fig.height= 8}
+plot(emmeans(model, 
+             pairwise ~ age_group | fhrs_playing)$contrasts)
+```
